@@ -128,4 +128,5 @@ coroutine.wrap(function()
     end
 
     method.func( april.newReference(args) )
+    april.checkException()
 end)()

@@ -643,7 +643,6 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                         output.push_back('\n');
                     };
 
-                    // TODO: to prevent calling  getClass and index the method each time, the table we add to the callstack should be created once at the beginning of the function and then reused
                     auto incCallStack = [&output, &saveLineNumber]() {
                         indent(output);
                         output.append("do\n");
@@ -676,7 +675,7 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                         output.append("end\n");
                     };
 
-                    auto throwException = [&output, &old_pc, &decCallStack](std::string_view expression, std::string_view framecheck, bool needsDecCallstack) {
+                    auto throwException = [&output, &old_pc, &decCallStack](std::string_view expression, std::string_view framecheck, bool needs_dec_callstack) {
                         indent(output);
                         output.append("local exceptionobjref = ")
                             .append(expression)
@@ -692,7 +691,7 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                         //     decCallStack();
 
                         indent(output);
-                        output.append("local exception_classname = exceptionobjref.value.class.name\n");
+                        output.append("local exceptionvalue = exceptionobjref.value\n");
 
                         // TODO: rename to handler
                         indent(output);
@@ -709,8 +708,7 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                             // indent(output);
                             // output.append("print(\"the catch type:\", v.catch_type)\n");
                             indent(output);
-                            // TODO: super class?
-                            output.append("if (if not v.catch_type then true else v.catch_type == exception_classname) and goodpc then\n");
+                            output.append("if (if not v.catch_type then true else april.instanceofByClassAndTargetName(exceptionvalue.class, v.catch_type)) and goodpc then\n");
                             addIndent();
                                 indent(output);
                                 output.append("exception = v\n");
@@ -754,7 +752,7 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                         output.append("end\n");
 
                         indent(output);
-                        output.append("error(\"EXCEPTION THROWN! \" .. tostring(exception_classname))\n");
+                        output.append("error(\"EXCEPTION THROWN! \" .. tostring(exceptionvalue.class.name))\n");
                     };
 
                     auto handlePostCallException = [&output, &throwException]() {
@@ -767,6 +765,27 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
 
                             throwException("exception", "#april.callstack > 1", true);
 
+                        subIndent();
+                        indent(output);
+                        output.append("end\n");
+                    };
+
+                    auto throwNewException = [&output, &throwException](std::string_view classname, std::string_view framecheck, bool needs_dec_callstack) {
+                        indent(output);
+                        output.append("do");
+                        addIndent();
+                            indent(output);
+                            output.append("local exceptionclass = april.getClass(\"")
+                                .append(classname)
+                                .append("\")\n");
+                            indent(output);
+                            output.append("local newexception = april.newReference(april.newObject(exceptionclass))\n");
+                            indent(output);
+                            output.append("local init = exceptionclass.methods[\"<init>-()V\"]\n");
+                            indent(output);
+                            output.append("init.func(newexception)\n");
+
+                            throwException("newexception", framecheck, needs_dec_callstack);
                         subIndent();
                         indent(output);
                         output.append("end\n");
@@ -1833,11 +1852,15 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                                 output.append("assert(array.value.class.isarray, \"invalid value (not array) for array in aaload instruction\")\n");
                                 indent(output);
                                 output.append("assert(array.value.class.valuedescriptor.raw:match(\"^[%[L]\"), \"invalid value (not reference array) for array in aaload instruction\")\n");
-
-                                // TODO: outofbounds exception
-                                indent(output);
-                                output.append("assert(index.value >= 0 and indexint < array.value.size, \"out of bounds\")\n");
                             }
+
+                            indent(output);
+                            output.append("if indexint < 0 or indexint >= array.value.size then\n");
+                            addIndent();
+                                throwNewException("java/lang/ArrayIndexOutOfBoundsException", "next(april.callstack)", false);
+                            subIndent();
+                            indent(output);
+                            output.append("end\n");
 
                             indent(output);
                             output.append("store(stack, april.clone(array.value.list[indexint + 1]))\n");
@@ -4352,7 +4375,7 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
 
                                 uint32_t target = old_pc + offset;
                                 if (target < 0 || target >= code_attribute->Code.code_count) {
-                                    std::cerr << "[ERROR]: tableswitch instruction #" << old_pc << " had an out-of-range target for pair #" << i << " (" << target << std::endl;
+                                    std::cerr << "[ERROR]: tableswitch instruction #" << old_pc << " had an out-of-range target for pair #" << i << " (" << target << ')' << std::endl;
                                     return 1;
                                 }
 
@@ -5356,10 +5379,10 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                             // indent(output);
                             // output.append("end\n");
 
-                            // TODO: exceptions
+                            throwNewException("java/lang/ClassCastException", "next(april.callstack)", false);
 
-                            indent(output);
-                            output.append("error(\"failed to check cast\")\n");
+                            // incCallStack();
+                            // throwException("castexception", "#april.callstack > 1", false);
                         OPCONDITIONAL(0xc1, instanceof)
                             GETAUXTWOBYTE(index, uint16_t)
 
@@ -5646,7 +5669,9 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                                 // output.append("end\n");
 
                                 indent(output);
-                                output.append("count_list[i] = countvalue\n");
+                                output.append("count_list[")
+                                    .append(dimensions_str)
+                                    .append(" - i + 1] = countvalue\n");
 
                             subIndent();
                             indent(output);

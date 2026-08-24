@@ -421,10 +421,12 @@ function natives.registerDefault()
                 local class = this.value.classclass
                 local otherclass = other.value.classclass
 
-                assert(not (class.isarray and otherclass.isarray), "TODO: array checks")
-                return april.newBoolean(class == otherclass or
-                    april.hasSuperClass(otherclass, class) or
-                    april.implementsInterface(otherclass, class))
+                -- assert(not (class.isarray and otherclass.isarray), "TODO: array checks")
+                -- return april.newBoolean(class == otherclass or
+                --     april.hasSuperClass(otherclass, class) or
+                --     april.implementsInterface(otherclass, class))
+
+                return april.newBoolean(april.instanceofByClassAndTargetClass(otherclass, class))
             end
             dict["isInstance-(Ljava/lang/Object;)Z"] = function(this, other)
                 local class = this.value.classclass
@@ -443,6 +445,11 @@ function natives.registerDefault()
                 end
 
                 return april.newReference(april.getClass(superclassname).classobject)
+            end
+            dict["getProtectionDomain0-()Ljava/security/ProtectionDomain;"] = function(classobj)
+                -- TODO: this is probably not smart
+
+                return april.newReference()
             end
         end
     })
@@ -736,6 +743,13 @@ function natives.registerDefault()
             --         end
             --     end
             -- end
+            -- NOTE: untested
+            dict["holdsLock-(Ljava/lang/Object;)Z"] = function(objectref)
+                local current_thread = coroutine.running()
+                local monitor = objectref.value.monitor
+
+                return april.newBoolean(current_thread == monitor.thread)
+            end
         end
     })
 
@@ -1302,25 +1316,27 @@ function natives.registerDefault()
                 local argc = #argv
 
                 local has_patch = false
-                for i,v in patches.value.list do
-                    if v.tag ~= "reference" then
-                        error("TODO: non reference type for constant pool patch")
+                if patches.value then
+                    for i,v in patches.value.list do
+                        if v.tag ~= "reference" then
+                            error("TODO: non reference type for constant pool patch")
+                        end
+
+                        if not v.value then
+                            continue
+                        end
+
+                        has_patch = true
+
+                        local list = april.constant_patch_objects
+                        local index = #list + 1
+                        list[index] = v
+
+                        argc += 1
+                        -- TODO: WHY DO WE SUB 2 NOT 1...
+                        argv[argc] = "--constant-patch=" .. (i - 2) .. ',' .. index
+                        -- print(argv[argc])
                     end
-
-                    if not v.value then
-                        continue
-                    end
-
-                    has_patch = true
-
-                    local list = april.constant_patch_objects
-                    local index = #list + 1
-                    list[index] = v
-
-                    argc += 1
-                    -- TODO: WHY DO WE SUB 2 NOT 1...
-                    argv[argc] = "--constant-patch=" .. (i - 2) .. ',' .. index
-                    -- print(argv[argc])
                 end
 
                 local result = natives.runProcess("../build/april", argv)
@@ -1329,6 +1345,7 @@ function natives.registerDefault()
                 end
 
                 local class = april.getClass(classname)
+                april.anonymous_class_map[class.name] = class
 
                 april.loadClass(class)
 
@@ -1856,6 +1873,16 @@ function natives.registerDefault()
             local JVM_ACC_ANNOTATION    = 0x2000  -- annotation type
             local JVM_ACC_ENUM          = 0x4000  -- field is declared as element of enum
 
+            local JVM_RECOGNIZED_FIELD_MODIFIERS = bit32.bor(
+                JVM_ACC_PUBLIC,
+                JVM_ACC_PRIVATE,
+                JVM_ACC_PROTECTED,
+                JVM_ACC_STATIC,
+                JVM_ACC_FINAL,
+                JVM_ACC_VOLATILE,
+                JVM_ACC_TRANSIENT,
+                JVM_ACC_ENUM,
+                JVM_ACC_SYNTHETIC)
             local JVM_RECOGNIZED_METHOD_MODIFIERS = bit32.bor(
                 JVM_ACC_PUBLIC,
                 JVM_ACC_PRIVATE,
@@ -1879,6 +1906,10 @@ function natives.registerDefault()
                 -- local clazz = clazz_value.classclass
 
                 local methodclass = april.getClass("java/lang/reflect/Method")
+
+                local longclass = april.getClass("java/lang/Long")
+                april.loadClass(longclass)
+                local longValueOf = longclass.methods["valueOf-(J)Ljava/lang/Long;"]
 
                 local reference_kind = 0
 
@@ -1921,6 +1952,11 @@ function natives.registerDefault()
                     mods = bit32.bor(mods, MN_IS_METHOD, bit32.lshift(reference_kind, MN_REFERENCE_KIND_SHIFT))
                     self.value[flagsfield] = april.newInteger(mods)
 
+                    -- TODO: ok so like this is method found... can we reuse this for resolve to not have to find the method again?
+                    self.value.vmindex = longValueOf.func(april.newLong(method.slot))
+                    april.checkException()
+                    self.value.vmindex_primitive = method.slot
+
                     return
                 end
 
@@ -1961,11 +1997,24 @@ function natives.registerDefault()
                     april.checkException()
 
                     local descriptor = april.javaStringToLuaString(descriptorref.value)
-                    local method, methodclass = april.lookupMethod(clazz, name, descriptor, false)
+                    local method, methodclass
+                    local found = pcall(function()
+                        method, methodclass = april.lookupMethod(clazz, name, descriptor, false)
+                    end)
+                    if not found then
+                        april.exception_thrown = april.newReference(april.newObjectFromClassName("java/lang/NoSuchMethodError", true))
+                        return
+                    end
                     -- FIXME: i think we set clazz to the methodclass?
                     assert(methodclass == clazz, "idk if im supposed to set this or not :P")
+
                     local mods = bit32.band(method.access_flags, JVM_RECOGNIZED_METHOD_MODIFIERS)
-                    self.value[flagsfield] = april.newInteger(bit32.bor(mods, MN_IS_METHOD, bit32.lshift(reference_kind, MN_REFERENCE_KIND_SHIFT)))
+                    mods = bit32.bor(mods, MN_IS_METHOD, bit32.lshift(reference_kind, MN_REFERENCE_KIND_SHIFT))
+                    self.value[flagsfield] = april.newInteger(mods)
+
+                    self.value.vmindex = longValueOf.func(april.newLong(method.slot))
+                    april.checkException()
+                    self.value.vmindex_primitive = method.slot
                 elseif reference_kind == REF_getField then
                     -- TODO: this code should apply to putField and the two static counterparts as well
 
@@ -1976,12 +2025,13 @@ function natives.registerDefault()
                     if fieldclass ~= clazz then
                         self.value[clazzfield] = april.newReference(fieldclass.classobject)
                     end
-                    local mods = bit32.band(field.access_flags, 0x50DF)
-                    self.value[flagsfield] = april.newInteger(bit32.bor(mods, MN_IS_FIELD, bit32.lshift(reference_kind, MN_REFERENCE_KIND_SHIFT)))
+                    local mods = bit32.band(field.access_flags, JVM_RECOGNIZED_FIELD_MODIFIERS)
+                    mods = bit32.bor(mods, MN_IS_FIELD, bit32.lshift(reference_kind, MN_REFERENCE_KIND_SHIFT))
+                    self.value[flagsfield] = april.newInteger(mods)
 
                     self.value.vmindex = longValueOf.func(april.newLong(field.slot))
-                    self.value.vmindex_primitive = field.slot
                     april.checkException()
+                    self.value.vmindex_primitive = field.slot
                     self.value.vmtarget = april.newReference(fieldclass.classobject)
                 else
                     print(reference_kind)
@@ -1989,6 +2039,29 @@ function natives.registerDefault()
                 end
 
                 return self
+            end
+            -- dict["expand-(Ljava/lang/invoke/MemberName;)V"] = function(...)
+            --     -- TODO: we don't really have the init -> expand -> resolve or whatever pipeline down, so this will be a nop for now
+            -- end
+            dict["expand-(Ljava/lang/invoke/MemberName;)V"] = function(self)
+                local membernameclass = april.getClass("java/lang/invoke/MemberName")
+                local typefield = membernameclass.fields.type
+                local clazzfield = membernameclass.fields.clazz
+                local flagsfield = membernameclass.fields.flags
+
+                local classobj = self.value[clazzfield].value
+                local class = classobj.classclass
+
+                local method
+                for _, v in class.methods do
+                    if v.slot == self.value.vmindex_primitive then
+                        method = v
+                        break
+                    end
+                end
+                assert(method, "failed to find method from vmindex")
+
+                self.value[typefield] = april.newMethodTypeFromDescriptor(descriptor_parser.parseMethodDescriptor(method.type))
             end
 
             dict["getMemberVMInfo-(Ljava/lang/invoke/MemberName;)Ljava/lang/Object;"] = function(self)
@@ -2052,6 +2125,8 @@ function natives.registerDefault()
                     return april.newInteger(-1)
                 end
 
+                local class = classobj.value.classclass
+
                 local results = results.value
 
                 -- MethodHandles::find_MemberNames
@@ -2087,12 +2162,157 @@ function natives.registerDefault()
                     end
                 end
 
+                print("NAME", name.value)
+                print("SIG", sig.value)
+
+                local longclass = april.getClass("java/lang/Long")
+                april.loadClass(longclass)
+                local longValueOf = longclass.methods["valueOf-(J)Ljava/lang/Long;"]
+
                 if bit32.band(match_flags, MN_IS_FIELD) ~= 0 then
-                    
+                    print("field!!")
+                    error("TODO: test this")
+
+                    for k, field in class.fields do
+                        if name.value then
+                            error("TODO: name check")
+                        end
+                        if sig.value then
+                            error("TODO: sig check")
+                        end
+
+                        if rskip > 0 then
+                            rskip -= 1
+                            continue
+                        elseif (overflow + 1) >= overflow_limit then
+                            overflow += 1
+                            match_flags = 0
+                            break
+                        end
+
+                        if rfill < rlimit then
+                            local object = results.list[rfill]
+                            rfill += 1
+
+                            local membernameclass = april.getClass("java/lang/invoke/MemberName")
+                            local clazzfield = membernameclass.fields.clazz
+                            local clazz_value = object.value[clazzfield].value
+                            local name_value = object.value[membernameclass.fields.name].value
+                            local flagsfield = membernameclass.fields.flags
+
+                            object.value[clazzfield] = april.newReference(class.classobject)
+                            local mods = bit32.band(field.access_flags, JVM_RECOGNIZED_FIELD_MODIFIERS)
+                            mods = bit32.bor(mods, MN_IS_FIELD, bit32.lshift(if field.isstatic then REF_getStatic else REF_getField, MN_REFERENCE_KIND_SHIFT))
+                            object.value[flagsfield] = april.newInteger(mods)
+
+                            object.value.vmindex = longValueOf.func(april.newLong(field.slot))
+                            april.checkException()
+                            object.value.vmindex_primitive = field.slot
+                            object.value.vmtarget = april.newReference(class.classobject)
+                        end
+                    end
                 end
+
+                if bit32.band(match_flags, bit32.bor(MN_IS_METHOD, MN_IS_CONSTRUCTOR)) ~= 0 then
+                    print("method or constructor!!")
+
+                    for k, method in class.methods do
+                        if name.value then
+                            error("TODO: name check")
+                        end
+                        if sig.value then
+                            error("TODO: sig check")
+                        end
+
+                        local methodclass = class
+                        if not local_only then
+                            error("TODO: local_only (so set methodclass and do this logic over not just class.methods)")
+                        end
+
+                        if rskip > 0 then
+                            rskip -= 1
+                            continue
+                        elseif (overflow + 1) >= overflow_limit then
+                            overflow += 1
+                            match_flags = 0
+                            break
+                        end
+
+                        if rfill < rlimit then
+                            local object = results.list[rfill + 1]
+                            rfill += 1
+
+                            local mods = bit32.band(method.access_flags, JVM_RECOGNIZED_METHOD_MODIFIERS)
+                            do
+                                local itablecall = false
+                                local vtablecall = false
+                                local directcall = false
+
+                                if bit32.band(method.access_flags, JVM_ACC_FINAL) ~= 0 then -- TODO: check nonvirtual
+                                    directcall = true
+                                elseif not methodclass.isinterface then
+                                    vtablecall = true
+                                elseif not class.isinterface then
+                                    vtablecall = true
+                                else -- TODO: has vtable index
+                                    itablecall = true
+                                end
+
+                                if itablecall then
+                                    mods = bit32.bor(mods, MN_IS_METHOD, bit32.lshift(REF_invokeInterface, MN_REFERENCE_KIND_SHIFT))
+                                elseif vtablecall then
+                                    mods = bit32.bor(mods, MN_IS_METHOD, bit32.lshift(REF_invokeVirtual, MN_REFERENCE_KIND_SHIFT))
+                                elseif directcall then
+                                    if method.isstatic then
+                                        mods = bit32.bor(mods, MN_IS_METHOD, bit32.lshift(REF_invokeStatic, MN_REFERENCE_KIND_SHIFT))
+                                    elseif method.name == "<init>" or method.name == "<clinit>" then
+                                        mods = bit32.bor(mods, MN_IS_CONSTRUCTOR, bit32.lshift(REF_invokeSpecial, MN_REFERENCE_KIND_SHIFT))
+                                    else
+                                        mods = bit32.bor(mods, MN_IS_METHOD, bit32.lshift(REF_invokeSpecial, MN_REFERENCE_KIND_SHIFT))
+                                    end
+                                end
+                            end
+
+                            local membernameclass = april.getClass("java/lang/invoke/MemberName")
+                            local clazzfield = membernameclass.fields.clazz
+                            local namefield = membernameclass.fields.name
+                            local flagsfield = membernameclass.fields.flags
+
+                            object.value[namefield] = april.newString(method.name)
+
+                            object.value[flagsfield] = april.newInteger(mods)
+                            object.value[clazzfield] = april.newReference(class.classobject)
+
+                            object.value.vmindex = longValueOf.func(april.newLong(method.slot))
+                            april.checkException()
+                            object.value.vmindex_primitive = method.slot
+                        end
+                    end
+                end
+
+                return april.newInteger(rfill + overflow)
             end
         end
     })
+    do
+        -- local function invokeExact(this, args)
+            
+        -- end
+        natives.registerMethods("java/lang/invoke/MethodHandle", {
+            ["invoke-([Ljava/lang/Object;)Ljava/lang/Object;"] = function(this, args)
+                -- print(this.value.class.name)
+                -- error("TODO")
+                -- return invokeExact(this, args)
+
+                april.exception_thrown = april.newReference(april.newObjectFromClassName("java/lang/UnsupportedOperationException", true))
+                return
+            end
+            -- ["invokeExact-([Ljava/lang/Object;)Ljava/lang/Object;"] = function(this, args)
+            --     april.exception_thrown = april.newReference(april.newObjectFromClassName("java/lang/UnsupportedOperationException", true))
+            --     return
+            -- end
+        })
+    end
 
     natives.registerMethods("AprilClassLoader", {
         ["getParentPath-()Ljava/lang/String;"] = function(this)

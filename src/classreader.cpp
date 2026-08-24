@@ -523,7 +523,9 @@ int readAttributeList(std::istream& classfile, uint16_t& attribute_count, Attrib
                 break;
             case Atom_RuntimeVisibleAnnotations:
             case Atom_RuntimeInvisibleAnnotations:
+            case Atom_RuntimeVisibleParameterAnnotations:
             case Atom_RuntimeInvisibleParameterAnnotations:
+            case Atom_RuntimeVisibleTypeAnnotations:
                 classfile.ignore(attribute.length);
                 break;
             case Atom_AnnotationDefault:

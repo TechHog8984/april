@@ -9,7 +9,8 @@ local april = {
     callstack = {},
     hooks_newObject = {} :: any,
     exception_thrown = nil,
-    constant_patch_objects = {}
+    constant_patch_objects = {},
+    anonymous_class_map = {}
 }
 
 export type JavaByte = {
@@ -691,7 +692,7 @@ end
 
 -- TODO: return type is cast to any because the shitty solver thinks it returns two things somehow
 function april.getClass(classname): any
-    local class = april.findClass(classname)
+    local class = april.anonymous_class_map[classname] or april.findClass(classname)
     if not class then
         error(("failed to find class '%s'"):format(classname))
     end
@@ -869,8 +870,17 @@ function april.newObject(class, static: boolean?): any
 
     return object
 end
-function april.newObjectFromClassName(classname)
-    return april.newObject(april.getClass(classname))
+function april.newObjectFromClassName(classname, call_init: boolean?)
+    local object = april.newObject(april.getClass(classname))
+    if call_init then
+        local init = object.class.methods["<init>-()V"]
+        if init then
+            init.func(april.newReference(object))
+            april.checkException()
+        end
+    end
+
+    return object
 end
 
 -- function april.registerClass(classname, class)
