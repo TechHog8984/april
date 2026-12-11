@@ -1,12 +1,12 @@
 --!optimize 2
 
-local april = require("@april/april")
-local natives = require("@april/natives")
-local runtimelayer = require("./runtimelayer")
-
 local runner = {}
 
-function runner.initialize(classpath_list)
+function runner.initialize(april, natives, runtimelayer, class_to_classpathitem_map)
+    runner.april = april
+    runner.natives = natives
+    runner.runtimelayer = runtimelayer
+
     natives.registerDefault()
     natives.registerMethods("tech/hog/a", {
         ["nativeTest-()D"] = function(...)
@@ -16,20 +16,6 @@ function runner.initialize(classpath_list)
             return april.newLong(math.random() * 10)
         end,
     })
-
-    local class_to_classpathitem_map = {}
-
-    function april.fetchClass(classname)
-        for _, dir in classpath_list do
-            local path = dir .. '/' .. classname
-            if runtimelayer.isFile(path .. ".luau") then
-                local class = require(path)
-                class_to_classpathitem_map[class] = dir
-                return class
-            end
-        end
-        error("failed to find class from classpath: " .. classname)
-    end
 
     -- TODO: thread initialization first
     do
@@ -48,12 +34,9 @@ function runner.initialize(classpath_list)
             local classloaderobj = april.newObject(classloader)
             april.getClass("java/lang/ClassLoader").methods["<init>-()V"].func(april.newReference(classloaderobj))
 
-            -- local map = { ["./out"] = classloaderobj, ["./outjar"] = classloaderobj }
-            -- function april.getClassLoader(class)
-            --     return map[class_to_classpathitem_map[class]]
-            -- end
             function april.getClassLoader(class)
                 local path = class_to_classpathitem_map[class]
+                -- TODO: better check for rt.jar / jdk classes
                 if path and path:match("%.?/?skep") then
                     return nil
                 end
@@ -66,6 +49,8 @@ function runner.initialize(classpath_list)
 end
 
 function runner.runMain(main_class, args)
+    local april = runner.april
+
     local class = april.loadClassByName(main_class)
     local method = class.methods["main-([Ljava/lang/String;)V"]
     coroutine.wrap(function()

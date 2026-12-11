@@ -1293,72 +1293,76 @@ function natives.registerDefault()
             dict["defineAnonymousClass-(Ljava/lang/Class;[B[Ljava/lang/Object;)Ljava/lang/Class;"] = function(_, host, data, patches)
                 -- TODO: use host (for like classloader and stuff)
 
-                local classname = "_aprilgenerated" .. anonymous_class_counter
-                local fileprefix = "_aprilgenerated/" .. classname
-                local classfilepath = fileprefix .. ".class"
-                local luaufilepath = fileprefix .. ".luau"
+                if natives.runProcess then
+                    local classname = "_aprilgenerated" .. anonymous_class_counter
+                    local fileprefix = "_aprilgenerated/" .. classname
+                    local classfilepath = fileprefix .. ".class"
+                    local luaufilepath = fileprefix .. ".luau"
 
-                -- local datalen = data.value.size
-                -- local datalist = table.create(datalen)
-                -- for i, v in data.value.list do
-                --     datalist[i] = april.wrapUnsigned(v.value, 8)
-                -- end
+                    -- local datalen = data.value.size
+                    -- local datalist = table.create(datalen)
+                    -- for i, v in data.value.list do
+                    --     datalist[i] = april.wrapUnsigned(v.value, 8)
+                    -- end
 
-                -- local datastr = string.pack(("B"):rep(datalen), table.unpack(datalist))
-                -- natives.writeFile(classfilepath, datastr)
+                    -- local datastr = string.pack(("B"):rep(datalen), table.unpack(datalist))
+                    -- natives.writeFile(classfilepath, datastr)
 
-                local datalen = data.value.size
-                local databuf = buffer.create(datalen)
-                for i, v in data.value.list do
-                    buffer.writeu8(databuf, i - 1, v.value)
-                end
-
-                natives.writeFile(classfilepath, buffer.tostring(databuf))
-
-                anonymous_class_counter += 1
-
-                local argv = { classfilepath, "--output=" .. luaufilepath }
-                local argc = #argv
-
-                local has_patch = false
-                if patches.value then
-                    for i,v in patches.value.list do
-                        if v.tag ~= "reference" then
-                            error("TODO: non reference type for constant pool patch")
-                        end
-
-                        if not v.value then
-                            continue
-                        end
-
-                        has_patch = true
-
-                        local list = april.constant_patch_objects
-                        local index = #list + 1
-                        list[index] = v
-
-                        argc += 1
-                        -- TODO: WHY DO WE SUB 2 NOT 1...
-                        argv[argc] = "--constant-patch=" .. (i - 2) .. ',' .. index
-                        -- print(argv[argc])
+                    local datalen = data.value.size
+                    local databuf = buffer.create(datalen)
+                    for i, v in data.value.list do
+                        buffer.writeu8(databuf, i - 1, v.value)
                     end
+
+                    natives.writeFile(classfilepath, buffer.tostring(databuf))
+
+                    anonymous_class_counter += 1
+
+                    local argv = { classfilepath, "--output=" .. luaufilepath }
+                    local argc = #argv
+
+                    local has_patch = false
+                    if patches.value then
+                        for i,v in patches.value.list do
+                            if v.tag ~= "reference" then
+                                error("TODO: non reference type for constant pool patch")
+                            end
+
+                            if not v.value then
+                                continue
+                            end
+
+                            has_patch = true
+
+                            local list = april.constant_patch_objects
+                            local index = #list + 1
+                            list[index] = v
+
+                            argc += 1
+                            -- TODO: WHY DO WE SUB 2 NOT 1...
+                            argv[argc] = "--constant-patch=" .. (i - 2) .. ',' .. index
+                            -- print(argv[argc])
+                        end
+                    end
+
+                    local result = natives.runProcess("../build/april", argv)
+                    if not result.ok then
+                        error("failed to run april: " .. result.stderr .. '\n' .. result.stdout)
+                    end
+
+                    local class = april.getClass(classname)
+                    april.anonymous_class_map[class.name] = class
+
+                    april.loadClass(class)
+
+                    if has_patch and class.name ~= "java/lang/invoke/LambdaForm$MH" then
+                        error("TODO: test patches with more cases")
+                    end
+
+                    return april.newReference(class.classobject)
                 end
 
-                local result = natives.runProcess("../build/april", argv)
-                if not result.ok then
-                    error("failed to run april: " .. result.stderr .. '\n' .. result.stdout)
-                end
-
-                local class = april.getClass(classname)
-                april.anonymous_class_map[class.name] = class
-
-                april.loadClass(class)
-
-                if has_patch and class.name ~= "java/lang/invoke/LambdaForm$MH" then
-                    error("TODO: test patches with more cases")
-                end
-
-                return april.newReference(class.classobject)
+                error("TODO: run april with wasm for defineAnonymousClass OR generate a lookup table")
             end
         end
     })

@@ -16,25 +16,71 @@ cmake -B build -S . && cmake --build build
 
 # RUNNING
 ```bash
-./build/april path/to/classfile/foo.class --output=out/foo.luau
+april path/to/classfile/foo.class --output=out/foo.luau
 ```
 
 ## ACTUALLY DOING SOMETHING
 To run an actual java file that uses the standard library packages, you first need to convert a runtime jar:
 ```bash
 mkdir io/javaruntime
-# make sure JAVA_HOME points to a jdk, or just provide the path to your jre
-./build/april --jar=$JAVA_HOME/jre/lib/rt.jar --output-folder=io/javaruntime
+# see RUNTIME JAR
+april --jar=$JAVA_HOME/jre/lib/rt.jar --output-folder=io/javaruntime
 ```
 Then compile and convert your code:
 ```bash
-cd io # contains the runner (io/runner.luau & io/cli.luau). currently for cli targets (the only targets are cli: lune and lute) you need to be in this folder
+cd io # for cli targets you need to be in this folder due to require semantics
 mkdir bin && mkdir out
 javac MyFile.java -D bin
-../build/april out/MyFile.class --output=out/MyFile.luau
+april out/MyFile.class --output=out/MyFile.luau
 ```
 And finally run it with the runner:
 ```bash
 # in io
-lute run cli --class-path=./javaruntime,./out MyClass
+lute run entry_cli --class-path=./javaruntime,./out MyClass
 ```
+
+## RUNNING IN ROBLOX
+To run in Roblox, first setup a rojo project. Below are instructions for creating a new rojo project, but you can use an existing once as long as ReplicatedStorage.april contains the needed april sources, ReplicatedStorage.skep contains converted rt.jar and ReplicatedStorage.target contains converted target application (note that you can simply change the paths in entry_roblox.luau to suit your needs as well, but moving things from ReplicatedStorage.april would require manual modifications to either april's generation code or each converted file).
+```bash
+rojo new java_app
+cd java_app
+
+# in default.project.json, replace
+# "ReplicatedStorage": {
+#   "Shared": {
+#     "$path": "src/shared"
+#   }
+# },
+# with
+#"ReplicatedStorage": {
+#  "$path": "src/shared"
+#},
+
+mkdir src/shared/april
+cp APRIL_DIR/src/*.luau src/shared/april
+
+mkdir src/shared/skep
+# for rt.jar, see RUNTIME JAR
+april --roblox-require --jar=rt.jar --output-folder=src/shared/skep
+
+# NOTE that if you used proguard to shrink the runtime jar, your application should already have been converted by the above step making this unnecessary
+mkdir src/shared/target
+april --roblox-require path/to/target.class --output=src/shared/target/class.lua
+
+cp APRIL_DIR/io/runner.luau src/shared/april
+cp APRIL_DIR/io/runtimelayer.luau src/shared/april
+
+# then move entry_roblox.luau to your target script path
+cp APRIL_DIR/io/entry_roblox.luau src/server/runjavaprogram.server.luau
+```
+
+## RUNTIME JAR
+Converting the rt.jar (from $JAVA_HOME/jre/lib/rt.jar) directly works but in certain runtimes such as Roblox it can be beneficial to strip down the jar a bit, so there is a somewhat-effective shrink.pro file you can use with proguard:
+```bash
+cd io
+# NOTE: if you don't have proguard, you can download it from the github page https://github.com/Guardsquare/proguard/releases
+# NOTE: make sure to adjust the paths at the top to have both your input
+#       program jar / compiled output folder AND the correct path to your rt.jar
+java -jar proguard.jar @shrink.pro
+```
+Note that now the jar contains both the runtime and your target application.

@@ -67,6 +67,20 @@ natives.setJavaLibraryPath("/media/Documents/cpp/april/io")
 
 april.registerClassMap({})
 
-runner.initialize(classpath_list)
+local class_to_classpathitem_map = {}
+
+function april.fetchClass(classname)
+    for _, dir in classpath_list do
+        local path = dir .. '/' .. classname
+        if runtimelayer.isFile(path .. ".luau") then
+            local class = require(path)
+            class_to_classpathitem_map[class] = dir
+            return class
+        end
+    end
+    error("failed to find class from classpath: " .. classname)
+end
+
+runner.initialize(april, natives, runtimelayer, class_to_classpathitem_map)
 
 runner.runMain(main_class, mainargs)

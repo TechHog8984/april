@@ -42,10 +42,15 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
 
     output.append("assert(coroutine.isyieldable(), \"april needs to be ran in a yieldable thread\")\n");
 
-    // TODO: cli option (something like requiremode=shared or target=roblox etc) to not hardcode this way of getting april, natives, etc
-    output.append("local april = require(\"@april/april\")\n")
-        .append("local descriptor_parser = require(\"@april/descriptor\")\n")
-        .append("local natives = require(\"@april/natives\")\n");
+    if (roblox_require) {
+        output.append("local april = require(game:GetService(\"ReplicatedStorage\"):FindFirstChild(\"april\"):FindFirstChild(\"april\"))\n")
+            .append("local descriptor_parser = require(game:GetService(\"ReplicatedStorage\"):FindFirstChild(\"april\"):FindFirstChild(\"descriptor\"))\n")
+            .append("local natives = require(game:GetService(\"ReplicatedStorage\"):FindFirstChild(\"april\"):FindFirstChild(\"natives\"))\n");
+    } else {
+        output.append("local april = require(\"").append(require_prefix).append("/april\")\n")
+            .append("local descriptor_parser = require(\"").append(require_prefix).append("/descriptor\")\n")
+            .append("local natives = require(\"").append(require_prefix).append("/natives\")\n");
+    }
 
     size_t class_name_index = class_name_counter;
 

@@ -8,7 +8,7 @@ local april = {
     array_class_map = {},
     callstack = {},
     hooks_newObject = {} :: any,
-    exception_thrown = nil,
+    exception_thrown = nil :: any,
     constant_patch_objects = {},
     anonymous_class_map = {}
 }

@@ -21,7 +21,9 @@
         "  --output=outputfile        -  path to the output file\n"
         "  --jar=jarfile              -  path to the jar\n"
         "  --output-folder=folder     -  path to the output folder for jar\n"
-        "  --disable-codegen-asserts  -  disable codegen asserts. run twice to disable even more\n"
+        "  --disable-codegen-asserts  -  disable codegen asserts. pass twice to disable even more\n"
+        "  --require-prefix=prefix    -  change the prefix for requires (default: '@april')\n"
+        "  --roblox-require           -  make requires use game:GetService('ReplicatedStorage'):FindFirstChild('april')... instead of a string"
         "  --constant-patch=patch     -  patch a constant pool entry. this is used internally; don't touch if you don't know what you are doing\n"
         ,argc ? argv[0] : "april") << std::endl;
     exit(1);
@@ -47,6 +49,8 @@ int handleRecordOption(const char* option, const char*& arg, bool can_be_empty =
 
 bool april_logging_enabled = false;
 int disable_codegen_asserts = 0;
+const char *require_prefix = "@april";
+bool roblox_require = false;
 
 size_t constant_patch_count = 0;
 
@@ -68,9 +72,6 @@ int main(int argc, char** argv) {
             if (strncmp(arg, "--verbose", 9) == 0) {
                 april_logging_enabled = true;
                 continue;
-            } else if (strncmp(arg, "--disable-codegen-asserts", 26) == 0) {
-                disable_codegen_asserts++;
-                continue;
             } else if (!handleRecordOption("--output-folder", arg)) {
                 output_folder_path = arg;
                 continue;
@@ -79,6 +80,15 @@ int main(int argc, char** argv) {
                 continue;
             } else if (!handleRecordOption("--jar", arg)) {
                 input_jar_path = arg;
+                continue;
+            } else if (strncmp(arg, "--disable-codegen-asserts", 26) == 0) {
+                disable_codegen_asserts++;
+                continue;
+            } else if (!handleRecordOption("--require-prefix", arg)) {
+                require_prefix = arg;
+                continue;
+            } else if (strncmp(arg, "--roblox-require", 16) == 0) {
+                roblox_require = true;
                 continue;
             } else if (!handleRecordOption("--constant-patch", arg)) {
                 ConstantPatch patch;
