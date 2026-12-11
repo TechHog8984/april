@@ -30,8 +30,8 @@ Then compile and convert your code:
 ```bash
 cd io # for cli targets you need to be in this folder due to require semantics
 mkdir bin && mkdir out
-javac MyFile.java -D bin
-april out/MyFile.class --output=out/MyFile.luau
+javac MyFile.java -d bin
+april bin/MyFile.class --output=out/MyFile.luau
 ```
 And finally run it with the runner:
 ```bash
@@ -52,9 +52,9 @@ cd java_app
 #   }
 # },
 # with
-#"ReplicatedStorage": {
-#  "$path": "src/shared"
-#},
+# "ReplicatedStorage": {
+#   "$path": "src/shared"
+# },
 
 mkdir src/shared/april
 cp APRIL_DIR/src/*.luau src/shared/april
@@ -70,7 +70,7 @@ april --roblox-require path/to/target.class --output=src/shared/target/class.lua
 cp APRIL_DIR/io/runner.luau src/shared/april
 cp APRIL_DIR/io/runtimelayer.luau src/shared/april
 
-# then move entry_roblox.luau to your target script path
+# move entry_roblox.luau to your target script path
 cp APRIL_DIR/io/entry_roblox.luau src/server/runjavaprogram.server.luau
 ```
 
