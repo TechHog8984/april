@@ -79,7 +79,7 @@ Converting the rt.jar (from $JAVA_HOME/jre/lib/rt.jar) directly works but in cer
 ```bash
 cd io
 # NOTE: if you don't have proguard, you can download it from the github page https://github.com/Guardsquare/proguard/releases
-# NOTE: make sure to adjust the paths at the top to have both your input
+# NOTE: edit shrink.pro and make sure to adjust the paths at the top to have both your input
 #       program jar / compiled output folder AND the correct path to your rt.jar
 java -jar proguard.jar @shrink.pro
 ```
