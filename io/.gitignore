@@ -1,5 +1,6 @@
+*.class
 /bin/
 /out/
 /skep/
-*.class
+/testbin/
 /_aprilgenerated/

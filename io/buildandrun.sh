@@ -1,3 +1,9 @@
 #!/usr/bin/env bash
 
-javac tech/hog/a.java -d ./bin && java -cp bin tech/hog/a
+DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+
+if [[ ! -d $DIR/bin ]]; then
+  mkdir $DIR/bin
+fi
+
+javac $DIR/tech/hog/a.java -d $DIR/bin && java -cp $DIR/bin tech/hog/a

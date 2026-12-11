@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
 
-javap -c -cp bin tech/hog/a
+DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+
+javap -c -cp $DIR/bin tech/hog/a
