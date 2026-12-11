@@ -609,11 +609,16 @@ function natives.registerDefault()
 
         end,
         ["canonicalize0-(Ljava/lang/String;)Ljava/lang/String;"] = function(_, relpath)
-            local result = natives.runProcess("realpath", { april.javaStringToLuaString(relpath.value) })
+            if natives.runProcess then
+                local result = natives.runProcess("realpath", { april.javaStringToLuaString(relpath.value) })
 
-            assert(result.ok)
+                assert(result.ok)
 
-            return april.newString((result.stdout:match("(.+)\n$")))
+                return april.newString((result.stdout:match("(.+)\n$")))
+            else
+                print("WARNING: canonicalize0 called without natives.runProcess; returning argument as-is")
+                return relpath
+            end
         end,
         ["getBooleanAttributes0-(Ljava/io/File;)I"] = function(_, file)
             local class = april.getClass("java/io/File");

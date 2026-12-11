@@ -518,6 +518,41 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                 indent(output);
                 output.append("end\n");
 
+                // auto incCallStack = [&output, &saveLineNumber]() {
+                auto incCallStack = [&output]() {
+                    indent(output);
+                    output.append("do\n");
+                    addIndent();
+
+                    // saveLineNumber();
+
+                    indent(output);
+                    output.append("local callstack = april.callstack\n");
+                    indent(output);
+                    output.append("callstack[#callstack + 1] = callstackentry\n");
+
+                    subIndent();
+                    indent(output);
+                    output.append("end\n");
+                };
+
+                auto decCallStack = [&output, &class_name]() {
+                    indent(output);
+                    output.append("do\n");
+                    addIndent();
+
+                    indent(output);
+                    output.append("local callstack = april.callstack\n");
+                    indent(output);
+                    output.append("callstack[#callstack] = nil\n");
+
+                    subIndent();
+                    indent(output);
+                    output.append("end\n");
+                };
+
+                incCallStack();
+
                 indent(output);
                 output.append("while true do\n");
                 addIndent();
@@ -575,7 +610,8 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                                 .append(" then -- " #name)   \
                                 .append(line_number_string)  \
                                 .push_back('\n');            \
-                            addIndent();                     
+                            addIndent();                     \
+                            saveLineNumber();                
                     #define CLOSEOPCONDITIONAL()     \
                             subIndent();             \
                             indent(output);          \
@@ -641,38 +677,6 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                         else
                             output.push_back('0');
                         output.push_back('\n');
-                    };
-
-                    auto incCallStack = [&output, &saveLineNumber]() {
-                        indent(output);
-                        output.append("do\n");
-                        addIndent();
-
-                        saveLineNumber();
-
-                        indent(output);
-                        output.append("local callstack = april.callstack\n");
-                        indent(output);
-                        output.append("callstack[#callstack + 1] = callstackentry\n");
-
-                        subIndent();
-                        indent(output);
-                        output.append("end\n");
-                    };
-
-                    auto decCallStack = [&output, &class_name]() {
-                        indent(output);
-                        output.append("do\n");
-                        addIndent();
-
-                        indent(output);
-                        output.append("local callstack = april.callstack\n");
-                        indent(output);
-                        output.append("callstack[#callstack] = nil\n");
-
-                        subIndent();
-                        indent(output);
-                        output.append("end\n");
                     };
 
                     auto throwException = [&output, &old_pc, &decCallStack](std::string_view expression, std::string_view framecheck, bool needs_dec_callstack) {
@@ -4496,6 +4500,9 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                                     return 1;
                                     break;
                             }
+
+                            decCallStack();
+
                             indent(output);
                             output.append("return value\n");
                         OPCONDITIONAL(0xad, lreturn)
@@ -4509,6 +4516,9 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                                 std::cerr << "[ERROR] unsupported return type for lreturn: " << utf8Tostring(method.descriptor->Utf8) << std::endl;
                                 break;
                             }
+
+                            decCallStack();
+
                             indent(output);
                             output.append("return value\n");
                         OPCONDITIONAL(0xae, freturn)
@@ -4522,6 +4532,9 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                                 std::cerr << "[ERROR] unsupported return type for freturn: " << utf8Tostring(method.descriptor->Utf8) << std::endl;
                                 break;
                             }
+
+                            decCallStack();
+
                             indent(output);
                             output.append("return value\n");
                         OPCONDITIONAL(0xaf, dreturn)
@@ -4535,6 +4548,9 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                                 std::cerr << "[ERROR] unsupported return type for dreturn: " << utf8Tostring(method.descriptor->Utf8) << std::endl;
                                 break;
                             }
+
+                            decCallStack();
+
                             indent(output);
                             output.append("return value\n");
                         OPCONDITIONAL(0xb0, areturn)
@@ -4544,9 +4560,14 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                                 indent(output);
                                 output.append("assert(value.tag == \"reference\", \"value was not an reference in areturn\")\n");
                             }
+
+                            decCallStack();
+
                             indent(output);
                             output.append("return value\n");
                         OPCONDITIONAL(0xb1, return)
+                            decCallStack();
+
                             indent(output);
                             output.append("return\n");
                         OPCONDITIONAL(0xb2, getstatic)
@@ -4756,14 +4777,14 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                             indent(output);
                             output.append("assert(pop() == object, \"unbalanced stack in invokevirtual\")\n");
 
-                            incCallStack();
+                            // incCallStack();
 
                             indent(output);
                             output.append("local results = table.pack(method.func(object, table.unpack(argarrayscratch, 1, parameter_count)))\n");
 
                             handlePostCallException();
 
-                            decCallStack();
+                            // decCallStack();
 
                             indent(output);
                             output.append("table.clear(argarrayscratch)\n");
@@ -4835,14 +4856,14 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                             indent(output);
                             output.append("assert(pop() == object, \"unbalanced stack in invokespecial\")\n");
 
-                            incCallStack();
+                            // incCallStack();
 
                             indent(output);
                             output.append("local results = table.pack(method.func(object, table.unpack(argarrayscratch, 1, parameter_count)))\n");
 
                             handlePostCallException();
 
-                            decCallStack();
+                            // decCallStack();
 
                             indent(output);
                             output.append("table.clear(argarrayscratch)\n");
@@ -4920,14 +4941,14 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                             indent(output);
                             output.append("end\n");
 
-                            incCallStack();
+                            // incCallStack();
 
                             indent(output);
                             output.append("local results = table.pack(method.func(table.unpack(argarrayscratch, 1, parameter_count)))\n");
 
                             handlePostCallException();
 
-                            decCallStack();
+                            // decCallStack();
 
                             indent(output);
                             output.append("table.clear(argarrayscratch)\n");
@@ -5033,14 +5054,14 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                             indent(output);
                             output.append("assert(pop() == object, \"unbalanced stack in invokeinterface\")\n");
 
-                            incCallStack();
+                            // incCallStack();
 
                             indent(output);
                             output.append("local results = table.pack(method.func(object, table.unpack(argarrayscratch, 1, parameter_count)))\n");
 
                             handlePostCallException();
 
-                            decCallStack();
+                            // decCallStack();
 
                             indent(output);
                             output.append("table.clear(argarrayscratch)\n");
