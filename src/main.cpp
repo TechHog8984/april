@@ -3,7 +3,6 @@
 #include "jarloader.hpp"
 #include "static.hpp"
 
-#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -27,7 +26,7 @@
         "  --output-folder=folder     -  path to the output folder for jar\n"
         "  --disable-codegen-asserts  -  disable codegen asserts. pass twice to disable even more\n"
         "  --require-prefix=prefix    -  change the prefix for requires (default: '@april')\n"
-        "  --roblox-require           -  make requires use game:GetService('ReplicatedStorage'):FindFirstChild('april')... instead of a string"
+        "  --roblox-require           -  make requires use game:GetService('ReplicatedStorage'):FindFirstChild('april')... instead of a string\n"
         "  --constant-patch=patch     -  patch a constant pool entry. this is used internally; don't touch if you don't know what you are doing\n"
         ,argc ? argv[0] : "april") << std::endl;
     exit(1);
