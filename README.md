@@ -42,6 +42,10 @@ lute run entry_cli --class-path=./javaruntime,./out MyClass
 ## RUNNING IN ROBLOX
 To run in Roblox, first setup a rojo project. Below are instructions for creating a new rojo project, but you can use an existing once as long as ReplicatedStorage.april contains the needed april sources, ReplicatedStorage.skep contains converted rt.jar and ReplicatedStorage.target contains converted target application (note that you can simply change the paths in entry_roblox.luau to suit your needs as well, but moving things from ReplicatedStorage.april would require manual modifications to either april's generation code or each converted file).
 ```bash
+# in april
+./buildwasm.sh
+
+# in whatever directory
 rojo init java_app
 cd java_app
 
