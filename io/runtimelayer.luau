@@ -28,72 +28,74 @@ pcall(function()
     is_lute = true
 end)
 
-if not (is_lune or is_lute) then
-    error("unsupported runtime")
-end
-
-local getProcessArgs = if luneprocess then function()
-    local realargs = luneprocess.args
-    local args = table.clone(realargs)
-    table.insert(args, 1, "file.lua")
-    return args
-end else function(...)
-    return table.pack(...)
-end
-
-local listDir = if lunefs then lunefs.readDir else function(path)
-    local reallist = lutefs.listdir(path)
-    local list = table.create(#reallist)
-
-    for k,v in reallist do
-        list[k] = v.name
+if is_lune or is_lute then
+    local getProcessArgs = if luneprocess then function()
+        local realargs = luneprocess.args
+        local args = table.clone(realargs)
+        table.insert(args, 1, "file.lua")
+        return args
+    end else function(...)
+        return table.pack(...)
     end
 
-    return list
-end
-local isFile = if lunefs then lunefs.isFile else function(path)
-    return lutefs.exists(path) and lutefs.type(path) == "file"
-end
-local isDir = if lunefs then lunefs.isDir else function(path)
-    return lutefs.exists(path) and lutefs.type(path) == "dir"
-end
-local fileExists = if lunefs then function(path)
-    return isFile(path) or isDir(path)
-end else lutefs.exists
-local readFile = if lunefs then lunefs.readFile else lutestdfs.readFileToString
-local writeFile = if lunefs then lunefs.writeFile else lutestdfs.writeStringToFile
+    local listDir = if lunefs then lunefs.readDir else function(path)
+        local reallist = lutefs.listdir(path)
+        local list = table.create(#reallist)
 
-local env = (luneprocess or luteprocess).env
+        for k,v in reallist do
+            list[k] = v.name
+        end
 
--- TODO: when lute has stderr, use it
-local stderrWrite = if lunestdio then lunestdio.ewrite else luteio.write
-local processExit = (luneprocess or luteprocess).exit
+        return list
+    end
+    local isFile = if lunefs then lunefs.isFile else function(path)
+        return lutefs.exists(path) and lutefs.type(path) == "file"
+    end
+    local isDir = if lunefs then lunefs.isDir else function(path)
+        return lutefs.exists(path) and lutefs.type(path) == "dir"
+    end
+    local fileExists = if lunefs then function(path)
+        return isFile(path) or isDir(path)
+    end else lutefs.exists
+    local readFile = if lunefs then lunefs.readFile else lutestdfs.readFileToString
+    local writeFile = if lunefs then lunefs.writeFile else lutestdfs.writeStringToFile
 
-local function panic(message)
-    stderrWrite(message)
-    processExit(1)
-end
+    local env = (luneprocess or luteprocess).env
 
-local runProcess = if luneprocess then luneprocess.exec else function(exe, args)
-    local argc = #args
-    local realargs = table.create(argc + 1)
-    realargs[1] = exe
-    for i = 1, argc do
-        realargs[i + 1] = args[i]
+    -- TODO: when lute has stderr, use it
+    local stderrWrite = if lunestdio then lunestdio.ewrite else luteio.write
+    local processExit = (luneprocess or luteprocess).exit
+
+    local function panic(message)
+        stderrWrite(message)
+        processExit(1)
     end
 
-    return luteprocess.run(realargs)
-end
+    local runProcess = if luneprocess then luneprocess.exec else function(exe, args)
+        local argc = #args
+        local realargs = table.create(argc + 1)
+        realargs[1] = exe
+        for i = 1, argc do
+            realargs[i + 1] = args[i]
+        end
 
-return {
-    getProcessArgs = getProcessArgs,
-    listDir = listDir,
-    isFile = isFile,
-    isDir = isDir,
-    fileExists = fileExists,
-    readFile = readFile,
-    writeFile = writeFile,
-    env = env,
-    panic = panic,
-    runProcess = runProcess
-}
+        return luteprocess.run(realargs)
+    end
+
+    return {
+        getProcessArgs = getProcessArgs,
+        listDir = listDir,
+        isFile = isFile,
+        isDir = isDir,
+        fileExists = fileExists,
+        readFile = readFile,
+        writeFile = writeFile,
+        env = env,
+        panic = panic,
+        runProcess = runProcess
+    }
+else
+    return {
+        env = {}
+    }
+end

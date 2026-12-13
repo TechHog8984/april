@@ -749,7 +749,7 @@ int readClassFile(std::istream& classfile, Class &_class) {
             case ConstantType::Long:
                 constant.Long.high = readu4(classfile);
                 constant.Long.low = readu4(classfile);
-                constant.Long.bytes = ((long) constant.Long.high << 32) + constant.Long.low;
+                constant.Long.bytes = ((uint64_t) constant.Long.high << 32) + constant.Long.low;
                 i++;
                 if (april_logging_enabled) {
                     std::cout << "    bytes = " << constant.Long.bytes << std::endl;
@@ -759,7 +759,7 @@ int readClassFile(std::istream& classfile, Class &_class) {
             case ConstantType::Double:
                 constant.Double.high = readu4(classfile);
                 constant.Double.low = readu4(classfile);
-                constant.Double.bits = ((long) constant.Double.high << 32) + constant.Double.low;
+                constant.Double.bits = ((uint64_t) constant.Double.high << 32) + constant.Double.low;
                 if (april_logging_enabled) {
                     std::cout << "    bits = " << constant.Double.bits << std::endl;
                     std::cout << "    value = ";
@@ -779,7 +779,7 @@ int readClassFile(std::istream& classfile, Class &_class) {
                 } else {
                     int s = ((constant.Double.bits >> 63) == 0) ? 1 : -1;
                     int e = (int)((constant.Double.bits >> 52) & 0x7ffL);
-                    long m = (e == 0) ?
+                    uint64_t m = (e == 0) ?
                                (constant.Double.bits & 0xfffffffffffffL) << 1 :
                                (constant.Double.bits & 0xfffffffffffffL) | 0x10000000000000L;
                     constant.Double.value.type = FloatingType::Normal;

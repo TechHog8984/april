@@ -42,7 +42,7 @@ lute run entry_cli --class-path=./javaruntime,./out MyClass
 ## RUNNING IN ROBLOX
 To run in Roblox, first setup a rojo project. Below are instructions for creating a new rojo project, but you can use an existing once as long as ReplicatedStorage.april contains the needed april sources, ReplicatedStorage.skep contains converted rt.jar and ReplicatedStorage.target contains converted target application (note that you can simply change the paths in entry_roblox.luau to suit your needs as well, but moving things from ReplicatedStorage.april would require manual modifications to either april's generation code or each converted file).
 ```bash
-rojo new java_app
+rojo init java_app
 cd java_app
 
 # in default.project.json, replace
@@ -69,8 +69,16 @@ april --roblox-require path/to/target.class --output=src/shared/target/class.lua
 
 cp APRIL_DIR/io/runner.luau src/shared/april
 cp APRIL_DIR/io/runtimelayer.luau src/shared/april
+cp APRIL_DIR/io/aprilwasm.luau src/shared/april
+
+# edit the requires in april.luau and natives.luau to use ReplicatedStorage
+# for example,
+# local descriptor_parser = require("@april/descriptor")
+# becomes
+# local descriptor_parser = require(game:GetService("ReplicatedStorage"):FindFirstChild("april"):FindFirstChild("descriptor"))
 
 # move entry_roblox.luau to your target script path
+# NOTE that if you used proguard make sure to uncomment the "target" require in classpath_list at the top
 cp APRIL_DIR/io/entry_roblox.luau src/server/runjavaprogram.server.luau
 ```
 

@@ -8,12 +8,12 @@ local runtimelayer = require(game:GetService("ReplicatedStorage"):FindFirstChild
 local main_class = "tech/hog/a"
 local classpath_list = {
     assert(game:GetService("ReplicatedStorage"):FindFirstChild("skep")),
-    assert(game:GetService("ReplicatedStorage"):FindFirstChild("target"))
+    -- assert(game:GetService("ReplicatedStorage"):FindFirstChild("target"))
 }
 
 local mainargs = {}
 
--- natives.runProcess = runtimelayer.runProcess
+natives.setupWasm(require(game:GetService("ReplicatedStorage"):FindFirstChild("april"):FindFirstChild("aprilwasm")))
 natives.isFile = runtimelayer.isFile
 natives.isDir = runtimelayer.isDir
 natives.fileExists = runtimelayer.fileExists

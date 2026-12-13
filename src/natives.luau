@@ -7,9 +7,6 @@ local natives = {
     class_to_dict_map = {}
 }
 
-function natives.runProcess(...)
-    error("please override natives.runProcess")
-end
 function natives.isFile(...)
     error("please override natives.isFile")
 end
@@ -30,6 +27,129 @@ function natives.setJavaHome(java_home)
 end
 function natives.setJavaLibraryPath(java_library_path)
     natives.java_library_path = java_library_path
+end
+
+function natives.setupWasm(module)
+    natives.wasm_module = module
+
+    local exports = module.exports
+
+    function natives.wasmMemory()
+        return exports.memory[1][1]
+    end
+
+    do
+        local env = {
+            emscripten_notify_memory_growth = function() error("emscripten_notify_memory_growth not implemented") end
+        }
+        local wasi = {
+            fd_read = function() error("fd_read not implemented") end,
+            fd_seek = function() error("fd_seek not implemented") end,
+            fd_close = function() error("fd_close not implemented") end,
+            fd_write = function() error("fd_write not implemented") end,
+            environ_sizes_get = function(...) return 0 end,
+            environ_get = function(...) return 0 end,
+        }
+
+        local imports = { env = env, wasi_snapshot_preview1 = wasi }
+
+        for name, namespace in imports do
+            for name, body in namespace do
+                namespace[name] = { body, {} }
+            end
+            module.imports[name] = namespace
+        end
+    end
+
+    module.module()
+    local constructors = exports.__wasm_call_ctors
+    constructors[1](constructors)
+
+    function natives.callWasm(name, ...)
+        local module = natives.wasm_module
+
+        local e = module.exports[name]
+        return e[1](e, ...)
+    end
+    function natives.wasmAllocate(buf)
+        local len = buffer.len(buf)
+        local ptr = natives.callWasm("malloc", len)
+
+        local mem = natives.wasmMemory()
+        buffer.copy(mem, ptr, buf)
+
+        return ptr, len
+    end
+
+    print("WASM MEMORY LEN", buffer.len(natives.wasmMemory()))
+end
+
+function natives.runApril(classfilepath, luaufilepath, databuf, patchlist)
+    local addPatch
+
+    local argv
+    if natives.runProcess then
+        natives.writeFile(classfilepath, buffer.tostring(databuf))
+
+        argv = { classfilepath, "--output=" .. luaufilepath }
+        local argc = #argv
+
+        addPatch = function(a, b)
+            argc += 1
+            argv[argc] = "--constant-patch=" .. a .. ',' .. b
+        end
+    else
+        addPatch = function(a, b)
+            -- FIXME: wasm patches
+        end
+    end
+
+    local has_patch = false
+    if patchlist then
+        for i,v in patchlist do
+            if v.tag ~= "reference" then
+                error("TODO: non reference type for constant pool patch")
+            end
+
+            if not v.value then
+                continue
+            end
+
+            has_patch = true
+
+            local list = april.constant_patch_objects
+            local index = #list + 1
+            list[index] = v
+
+            -- TODO: WHY DO WE SUB 2 NOT 1...
+            addPatch(i - 2, index)
+        end
+    end
+
+    if natives.runProcess then
+        local result = natives.runProcess("../build/april", argv)
+        if not result.ok then
+            error("failed to run april: " .. result.stderr .. '\n' .. result.stdout)
+        end
+    else
+        assert(natives.wasm_module, "runApril needs either natives.runProcess or natives.wasm_module. either set natives.runProcess or call natives.setupWasm")
+
+        local class_ptr, class_len = natives.wasmAllocate(databuf)
+
+        local callWasm = natives.callWasm
+        local output_ptr = callWasm("wasm_generateLuau", class_ptr, class_len)
+        callWasm("free", class_ptr)
+        local output_len = callWasm("wasm_generateLuauLen")
+
+        if output_ptr == 0 then
+            error("failed to run april wasm")
+        end
+
+        local result = buffer.readstring(natives.wasmMemory(), output_ptr, output_len)
+        callWasm("free", output_ptr)
+
+        natives.writeFile(luaufilepath, result)
+    end
 end
 
 function natives.registerDefault()
@@ -1293,76 +1413,41 @@ function natives.registerDefault()
             dict["defineAnonymousClass-(Ljava/lang/Class;[B[Ljava/lang/Object;)Ljava/lang/Class;"] = function(_, host, data, patches)
                 -- TODO: use host (for like classloader and stuff)
 
-                if natives.runProcess then
-                    local classname = "_aprilgenerated" .. anonymous_class_counter
-                    local fileprefix = "_aprilgenerated/" .. classname
-                    local classfilepath = fileprefix .. ".class"
-                    local luaufilepath = fileprefix .. ".luau"
+                local classname = "_aprilgenerated" .. anonymous_class_counter
+                local fileprefix = "_aprilgenerated/" .. classname
+                local classfilepath = fileprefix .. ".class"
+                local luaufilepath = fileprefix .. ".luau"
 
-                    -- local datalen = data.value.size
-                    -- local datalist = table.create(datalen)
-                    -- for i, v in data.value.list do
-                    --     datalist[i] = april.wrapUnsigned(v.value, 8)
-                    -- end
+                anonymous_class_counter += 1
 
-                    -- local datastr = string.pack(("B"):rep(datalen), table.unpack(datalist))
-                    -- natives.writeFile(classfilepath, datastr)
+                -- local datalen = data.value.size
+                -- local datalist = table.create(datalen)
+                -- for i, v in data.value.list do
+                --     datalist[i] = april.wrapUnsigned(v.value, 8)
+                -- end
 
-                    local datalen = data.value.size
-                    local databuf = buffer.create(datalen)
-                    for i, v in data.value.list do
-                        buffer.writeu8(databuf, i - 1, v.value)
-                    end
+                -- local datastr = string.pack(("B"):rep(datalen), table.unpack(datalist))
+                -- natives.writeFile(classfilepath, datastr)
 
-                    natives.writeFile(classfilepath, buffer.tostring(databuf))
-
-                    anonymous_class_counter += 1
-
-                    local argv = { classfilepath, "--output=" .. luaufilepath }
-                    local argc = #argv
-
-                    local has_patch = false
-                    if patches.value then
-                        for i,v in patches.value.list do
-                            if v.tag ~= "reference" then
-                                error("TODO: non reference type for constant pool patch")
-                            end
-
-                            if not v.value then
-                                continue
-                            end
-
-                            has_patch = true
-
-                            local list = april.constant_patch_objects
-                            local index = #list + 1
-                            list[index] = v
-
-                            argc += 1
-                            -- TODO: WHY DO WE SUB 2 NOT 1...
-                            argv[argc] = "--constant-patch=" .. (i - 2) .. ',' .. index
-                            -- print(argv[argc])
-                        end
-                    end
-
-                    local result = natives.runProcess("../build/april", argv)
-                    if not result.ok then
-                        error("failed to run april: " .. result.stderr .. '\n' .. result.stdout)
-                    end
-
-                    local class = april.getClass(classname)
-                    april.anonymous_class_map[class.name] = class
-
-                    april.loadClass(class)
-
-                    if has_patch and class.name ~= "java/lang/invoke/LambdaForm$MH" then
-                        error("TODO: test patches with more cases")
-                    end
-
-                    return april.newReference(class.classobject)
+                local datalen = data.value.size
+                local databuf = buffer.create(datalen)
+                for i, v in data.value.list do
+                    buffer.writeu8(databuf, i - 1, v.value)
                 end
 
-                error("TODO: run april with wasm for defineAnonymousClass OR generate a lookup table")
+                local patchlist = if patches.value then patches.value.list else nil
+                natives.runApril(classfilepath, luaufilepath, databuf, patchlist)
+
+                local class = april.getClass(classname)
+                april.anonymous_class_map[class.name] = class
+
+                april.loadClass(class)
+
+                if has_patch and class.name ~= "java/lang/invoke/LambdaForm$MH" then
+                    error("TODO: test patches with more cases")
+                end
+
+                return april.newReference(class.classobject)
             end
         end
     })

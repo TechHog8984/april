@@ -23,5 +23,3 @@
 -keepclasseswithmembers class * {
     native <methods>;
 }
-
--printseeds seeds.txt

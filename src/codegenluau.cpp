@@ -592,7 +592,7 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                     }
                     if (line_number_attribute->LineNumberTable.count) {
                         auto a = line_number_attribute->LineNumberTable.list[line_number_attribute->LineNumberTable.count - 1];
-                        for (uint16_t pc = a.start_pc; pc < line_number_attribute->Code.code_count; pc++)
+                        for (uint16_t pc = a.start_pc; pc < code_attribute->Code.code_count; pc++)
                             line_number_map[pc] = a.line_number;
                     }
                 }

@@ -12,6 +12,10 @@
 #include <sstream>
 #include <string>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 [[noreturn]] void printUsage(int argc, char** argv) {
     std::cout << std::format("april by techhog\n"
         "usage: {} inputfile [options]\n"
@@ -263,3 +267,39 @@ int main(int argc, char** argv) {
 
     return ret;
 }
+
+#ifdef __EMSCRIPTEN__
+extern "C" {
+
+static size_t len_generateLuau;
+EMSCRIPTEN_KEEPALIVE
+char *wasm_generateLuau(char *buf, size_t size) {
+    Class _class{0};
+
+    char *ret = nullptr;
+    std::string output;
+
+    // april_logging_enabled = true;
+
+    std::istringstream stream(std::string(buf, size));
+    if (readClassFile(stream, _class))
+        goto RETURN;
+    if (generateLuau(_class, output))
+        goto RETURN;
+
+    len_generateLuau = output.size();
+    ret = (char*)malloc(output.size());
+    memcpy(ret, output.data(), output.size());
+
+    RETURN:
+    destroyClass(_class);
+
+    return ret;
+}
+EMSCRIPTEN_KEEPALIVE
+size_t wasm_generateLuauLen() {
+    return len_generateLuau;
+}
+
+}
+#endif
