@@ -32,13 +32,13 @@ else()
 endif()
 
 add_executable(april
-    src/jarloader.cpp
-    src/classreader.cpp
-    src/codegenluau.cpp
-    src/main.cpp)
+    src/cpp/jarloader.cpp
+    src/cpp/classreader.cpp
+    src/cpp/codegenluau.cpp
+    src/cpp/main.cpp)
 
 include_directories(april,
-    src)
+    src/cpp)
 
 target_link_libraries(april PRIVATE
     libzip::zip

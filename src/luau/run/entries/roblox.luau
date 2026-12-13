@@ -19,6 +19,7 @@ natives.isDir = runtimelayer.isDir
 natives.fileExists = runtimelayer.fileExists
 natives.readFile = runtimelayer.readFile
 natives.writeFile = runtimelayer.writeFile
+natives.mkDir = runtimelayer.mkDir
 natives.setJavaHome("/javahome")
 natives.setJavaLibraryPath("/media/Documents/cpp/april/io")
 

@@ -48,7 +48,7 @@ function runner.initialize(april, natives, runtimelayer, class_to_classpathitem_
     end
 end
 
-function runner.runMain(main_class, args)
+function runner.runMain(main_class, args, finished)
     local april = runner.april
 
     local class = april.loadClassByName(main_class)
@@ -60,8 +60,10 @@ function runner.runMain(main_class, args)
             args.list[i] = april.newString(args[i])
         end
 
-        method.func( april.newReference(args) )
-        april.checkException()
+        xpcall(method.func, print, april.newReference(args))
+        xpcall(april.checkException, print)
+
+        if finished then finished() end
     end)()
 end
 

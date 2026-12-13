@@ -59,6 +59,7 @@ if is_lune or is_lute then
     end else lutefs.exists
     local readFile = if lunefs then lunefs.readFile else lutestdfs.readFileToString
     local writeFile = if lunefs then lunefs.writeFile else lutestdfs.writeStringToFile
+    local mkDir = if lunefs then lunefs.writeDir else lutefs.mkdir
 
     local env = (luneprocess or luteprocess).env
 
@@ -90,6 +91,7 @@ if is_lune or is_lute then
         fileExists = fileExists,
         readFile = readFile,
         writeFile = writeFile,
+        mkDir = mkDir,
         env = env,
         panic = panic,
         runProcess = runProcess

@@ -22,6 +22,9 @@ end
 function natives.writeFile(...)
     error("please override natives.writeFile")
 end
+function natives.mkDir(...)
+    error("please override natives.mkDir")
+end
 function natives.setJavaHome(java_home)
     natives.java_home = java_home
 end
@@ -148,29 +151,7 @@ function natives.runApril(classfilepath, luaufilepath, databuf, patchlist)
         end
     end
 
-    if natives.runProcess then
-        natives.writeFile(classfilepath, buffer.tostring(databuf))
-
-        local argv = { classfilepath, "--output=" .. luaufilepath }
-        local argc = #argv
-
-        addPatch = function(a, b)
-            argc += 1
-            argv[argc] = "--constant-patch=" .. a .. ',' .. b
-        end
-
-        handlePatches()
-
-        local result = natives.runProcess("../build/april", argv)
-        if not result.ok then
-            error("failed to run april: " .. result.stderr .. '\n' .. result.stdout)
-        end
-        -- if #result.stdout > 2 then
-        --     print(result.stdout)
-        -- end
-    else
-        assert(natives.wasm_module, "runApril needs either natives.runProcess or natives.wasm_module. either set natives.runProcess or call natives.setupWasm")
-
+    if natives.wasm_module then
         local callWasm = natives.callWasm
 
         callWasm("wasm_resetStatic")
@@ -194,6 +175,28 @@ function natives.runApril(classfilepath, luaufilepath, databuf, patchlist)
         callWasm("free", output_ptr)
 
         natives.writeFile(luaufilepath, result)
+    else
+        assert(natives.runProcess, "runApril needs either natives.runProcess or natives.wasm_module. either set natives.runProcess or call natives.setupWasm")
+
+        natives.writeFile(classfilepath, buffer.tostring(databuf))
+
+        local argv = { classfilepath, "--output=" .. luaufilepath }
+        local argc = #argv
+
+        addPatch = function(a, b)
+            argc += 1
+            argv[argc] = "--constant-patch=" .. a .. ',' .. b
+        end
+
+        handlePatches()
+
+        local result = natives.runProcess("../build/april", argv)
+        if not result.ok then
+            error("failed to run april: " .. result.stderr .. '\n' .. result.stdout)
+        end
+        -- if #result.stdout > 2 then
+        --     print(result.stdout)
+        -- end
     end
 end
 
@@ -1457,6 +1460,10 @@ function natives.registerDefault()
             local anonymous_class_counter = 0
             dict["defineAnonymousClass-(Ljava/lang/Class;[B[Ljava/lang/Object;)Ljava/lang/Class;"] = function(_, host, data, patches)
                 -- TODO: use host (for like classloader and stuff)
+
+                if not natives.isDir("_aprilgenerated") then
+                    natives.mkDir("_aprilgenerated")
+                end
 
                 local classname = "_aprilgenerated" .. anonymous_class_counter
                 local fileprefix = "_aprilgenerated/" .. classname
