@@ -1,7 +1,7 @@
 #include "classreader.hpp"
 #include "codegenluau.hpp"
 #include "jarloader.hpp"
-#include "options.hpp"
+#include "static.hpp"
 
 #include <cmath>
 #include <cstring>
@@ -51,12 +51,12 @@ int handleRecordOption(const char* option, const char*& arg, bool can_be_empty =
     return 0;
 }
 
+#define DEFAULT_REQUIRE_PREFIX "@april"
+
 bool april_logging_enabled = false;
 int disable_codegen_asserts = 0;
-const char *require_prefix = "@april";
+const char *require_prefix = DEFAULT_REQUIRE_PREFIX;
 bool roblox_require = false;
-
-size_t constant_patch_count = 0;
 
 int main(int argc, char** argv) {
     if (argc < 2)
@@ -109,16 +109,15 @@ int main(int argc, char** argv) {
                 // TODO: verify within uint16_t bounds
                 patch.index = index;
 
-                std::string listindexstr(argstr.begin() + commapos + 1, argstr.end());
-                int listindex = std::stoi(listindexstr);
-                patch.list_index = listindex;
+                std::string list_indexstr(argstr.begin() + commapos + 1, argstr.end());
+                int list_index = std::stoi(list_indexstr);
+                patch.list_index = list_index;
 
                 size_t patch_index = constant_patch_count++;
                 if (patch_index >= CONSTANT_PATCH_MAX) {
                     std::cerr << "[ERROR]: you are adding too many patches! the current limit is " << CONSTANT_PATCH_MAX << std::endl;
                     exit(1);
                 }
-                constant_patches[patch_index] = std::move(patch);
                 continue;
             }
             goto INVALID_ARG;
@@ -271,6 +270,15 @@ int main(int argc, char** argv) {
 #ifdef __EMSCRIPTEN__
 extern "C" {
 
+EMSCRIPTEN_KEEPALIVE
+void wasm_resetStatic() {
+    april_logging_enabled = false;
+    disable_codegen_asserts = 0;
+    require_prefix = DEFAULT_REQUIRE_PREFIX;
+    constant_patch_count = 0;
+    std::memset(constant_patches, 0, sizeof(constant_patches));
+}
+
 static size_t len_generateLuau;
 EMSCRIPTEN_KEEPALIVE
 char *wasm_generateLuau(char *buf, size_t size) {
@@ -299,6 +307,18 @@ char *wasm_generateLuau(char *buf, size_t size) {
 EMSCRIPTEN_KEEPALIVE
 size_t wasm_generateLuauLen() {
     return len_generateLuau;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void wasm_addConstantPatch(uint16_t index, int list_index) {
+    ConstantPatch patch {.index = index, .list_index = list_index};
+
+    size_t patch_index = constant_patch_count++;
+    if (patch_index >= CONSTANT_PATCH_MAX) {
+        std::cerr << "[ERROR]: you are adding too many patches! the current limit is " << CONSTANT_PATCH_MAX << std::endl;
+        exit(1);
+    }
+    constant_patches[patch_index] = std::move(patch);
 }
 
 }

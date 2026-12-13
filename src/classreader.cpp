@@ -1,6 +1,6 @@
 #include "classreader.hpp"
 #include "bitreading.hpp"
-#include "options.hpp"
+#include "static.hpp"
 
 #include <cmath>
 #include <format>
@@ -8,6 +8,7 @@
 #include <vector>
 
 ConstantPatch constant_patches[CONSTANT_PATCH_MAX];
+size_t constant_patch_count = 0;
 
 std::string doubleTostring(DoubleValue& value) {
     switch (value.type) {

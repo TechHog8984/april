@@ -1,5 +1,6 @@
 *.class
 /*.jar
+/aprilwasm.luau
 /bin/
 /out/
 /skep/

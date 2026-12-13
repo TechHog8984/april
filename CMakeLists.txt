@@ -50,7 +50,7 @@ if(EMSCRIPTEN)
     -sSTANDALONE_WASM
     -sALLOW_MEMORY_GROWTH=1
     -Wl,--no-entry
-    -sEXPORTED_FUNCTIONS=___wasm_call_ctors,_malloc,_free,_wasm_generateLuau,_wasm_generateLuauLen
+    -sEXPORTED_FUNCTIONS=___wasm_call_ctors,_malloc,_free,_wasm_resetStatic,_wasm_generateLuau,_wasm_generateLuauLen,_wasm_addConstantPatch
     -Os)
   set_target_properties(april PROPERTIES SUFFIX ".wasm")
 endif()

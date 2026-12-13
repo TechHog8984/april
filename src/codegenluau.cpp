@@ -1,6 +1,6 @@
 #include "codegenluau.hpp"
 #include "classreader.hpp"
-#include "options.hpp"
+#include "static.hpp"
 
 #include <algorithm>
 #include <cassert>

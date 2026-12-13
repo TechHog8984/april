@@ -34,21 +34,61 @@ function natives.setupWasm(module)
 
     local exports = module.exports
 
-    function natives.wasmMemory()
+    local function memory()
         return exports.memory[1][1]
     end
+    natives.wasmMemory = memory
 
     do
         local env = {
             emscripten_notify_memory_growth = function() error("emscripten_notify_memory_growth not implemented") end
         }
+        local fd_outputs = { print, print }
+        local fd_lines = { {}, {} }
+        local fd_positions = {}
         local wasi = {
             fd_read = function() error("fd_read not implemented") end,
-            fd_seek = function() error("fd_seek not implemented") end,
-            fd_close = function() error("fd_close not implemented") end,
-            fd_write = function() error("fd_write not implemented") end,
+            fd_seek = function(_, descriptor: number, offset: number, whence: number, result: number): number
+                local base = if whence == 0 then 0 elseif whence == 1 then fd_positions[descriptor] else buffer.len(wad)
+                local moved = base + from_i64(offset)
+                local bytes = memory()
+                fd_positions[descriptor] = moved
+                buffer.writeu32(bytes, result, moved)
+                buffer.writeu32(bytes, result + 4, 0)
+                return 0
+            end,
+            fd_close = function(_, descriptor: number): number
+                fd_positions[descriptor] = nil
+                return 0
+            end,
+            fd_write = function(_, descriptor: number, vectors: number, count: number, written: number): number
+                local bytes = memory()
+                local line = fd_lines[descriptor]
+                local output = fd_outputs[descriptor]
+                local total = 0
+
+                for vector = vectors, vectors + (count - 1) * 8, 8 do
+                    local length = buffer.readu32(bytes, vector + 4)
+                    local text = buffer.readstring(bytes, buffer.readu32(bytes, vector), length)
+                    local start = 1
+
+                    for ending in string.gmatch(text, "()\n") do
+                        table.insert(line, (string.sub(text, start, ending - 1)))
+                        output((table.concat(line)))
+                        table.clear(line)
+                        start = ending + 1
+                    end
+
+                    table.insert(line, (string.sub(text, start)))
+                    total += length
+                end
+
+                buffer.writeu32(bytes, written, total)
+                return 0
+            end,
             environ_sizes_get = function(...) return 0 end,
             environ_get = function(...) return 0 end,
+            proc_exit = function() error("proc_exit not implemented") end,
         }
 
         local imports = { env = env, wasi_snapshot_preview1 = wasi }
@@ -80,63 +120,68 @@ function natives.setupWasm(module)
 
         return ptr, len
     end
-
-    print("WASM MEMORY LEN", buffer.len(natives.wasmMemory()))
 end
 
 function natives.runApril(classfilepath, luaufilepath, databuf, patchlist)
     local addPatch
+    local has_patch = false
+    local function handlePatches()
+        if patchlist then
+            for i,v in patchlist do
+                if v.tag ~= "reference" then
+                    error("TODO: non reference type for constant pool patch")
+                end
 
-    local argv
+                if not v.value then
+                    continue
+                end
+
+                has_patch = true
+
+                local list = april.constant_patch_objects
+                local index = #list + 1
+                list[index] = v
+
+                -- TODO: WHY DO WE SUB 2 NOT 1...
+                addPatch(i - 2, index)
+            end
+        end
+    end
+
     if natives.runProcess then
         natives.writeFile(classfilepath, buffer.tostring(databuf))
 
-        argv = { classfilepath, "--output=" .. luaufilepath }
+        local argv = { classfilepath, "--output=" .. luaufilepath }
         local argc = #argv
 
         addPatch = function(a, b)
             argc += 1
             argv[argc] = "--constant-patch=" .. a .. ',' .. b
         end
-    else
-        addPatch = function(a, b)
-            -- FIXME: wasm patches
-        end
-    end
 
-    local has_patch = false
-    if patchlist then
-        for i,v in patchlist do
-            if v.tag ~= "reference" then
-                error("TODO: non reference type for constant pool patch")
-            end
+        handlePatches()
 
-            if not v.value then
-                continue
-            end
-
-            has_patch = true
-
-            local list = april.constant_patch_objects
-            local index = #list + 1
-            list[index] = v
-
-            -- TODO: WHY DO WE SUB 2 NOT 1...
-            addPatch(i - 2, index)
-        end
-    end
-
-    if natives.runProcess then
         local result = natives.runProcess("../build/april", argv)
         if not result.ok then
             error("failed to run april: " .. result.stderr .. '\n' .. result.stdout)
         end
+        -- if #result.stdout > 2 then
+        --     print(result.stdout)
+        -- end
     else
         assert(natives.wasm_module, "runApril needs either natives.runProcess or natives.wasm_module. either set natives.runProcess or call natives.setupWasm")
 
+        local callWasm = natives.callWasm
+
+        callWasm("wasm_resetStatic")
+
+        addPatch = function(a, b)
+            callWasm("wasm_addConstantPatch", a, b)
+        end
+        handlePatches()
+
         local class_ptr, class_len = natives.wasmAllocate(databuf)
 
-        local callWasm = natives.callWasm
         local output_ptr = callWasm("wasm_generateLuau", class_ptr, class_len)
         callWasm("free", class_ptr)
         local output_len = callWasm("wasm_generateLuauLen")

@@ -350,8 +350,6 @@ struct ConstantPatch {
 };
 
 constexpr size_t CONSTANT_PATCH_MAX = 100;
-extern ConstantPatch constant_patches[CONSTANT_PATCH_MAX];
-extern size_t constant_patch_count;
 
 int readClassFile(std::istream& classfile, Class& _class);
 void destroyClass(Class& _class);

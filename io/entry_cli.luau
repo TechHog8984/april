@@ -56,7 +56,7 @@ do
     end
 end
 
-natives.setupWasm(require("./aprilwasm"))
+natives.runProcess = runtimelayer.runProcess
 natives.isFile = runtimelayer.isFile
 natives.isDir = runtimelayer.isDir
 natives.fileExists = runtimelayer.fileExists
