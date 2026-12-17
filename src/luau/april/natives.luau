@@ -287,7 +287,7 @@ function natives.registerDefault()
 
                 local elementref = april.newReference(april.newObject(element_class))
 
-                local filename = if obj.filename then april.newString(obj.filename) else april.newReference()
+                local filename = if obj.filename then april.newString(obj.filename) else april.newNull()
                 -- TODO: should it be class.namewithdots?
                 element_constructor.func(elementref, april.newString(obj.class.name), april.newString(obj.method.name), filename, april.newInteger(obj.linenumber))
                 april.checkException()
@@ -352,7 +352,7 @@ function natives.registerDefault()
 
                 local enclosing = class.enclosingmethod
                 if not enclosing then
-                    return april.newReference()
+                    return april.newNull()
                 end
 
                 local enclosingclass = april.getClass(enclosing.classname)
@@ -381,7 +381,7 @@ function natives.registerDefault()
                     end
                 end
 
-                return april.newReference()
+                return april.newNull()
             end
             dict["getDeclaredFields0-(Z)[Ljava/lang/reflect/Field;"] = function(this, public_only)
                 local class = this.value.classclass
@@ -609,7 +609,7 @@ function natives.registerDefault()
             dict["getSuperclass-()Ljava/lang/Class;"] = function(classobj)
                 local superclassname = classobj.superclass
                 if not superclassname then
-                    return april.newReference()
+                    return april.newNull()
                 end
 
                 return april.newReference(april.getClass(superclassname).classobject)
@@ -617,7 +617,7 @@ function natives.registerDefault()
             dict["getProtectionDomain0-()Ljava/security/ProtectionDomain;"] = function(classobj)
                 -- TODO: this is probably not smart
 
-                return april.newReference()
+                return april.newNull()
             end
         end
     })
@@ -1849,7 +1849,7 @@ function natives.registerDefault()
     natives.registerMethods("sun/misc/URLClassPath", {
         ["getLookupCacheURLs-(Ljava/lang/ClassLoader;)[Ljava/net/URL;"] = function(loader)
             -- TODO: we could probably do this pretty easily since we do actually keep a cache, im just not doing it cuz im lazy (also we have to take into account the ClassLoader...)
-            return april.newReference()
+            return april.newNull()
         end
     })
 
@@ -2469,7 +2469,7 @@ function natives.registerDefault()
                 return april.newString(parent_path)
             end
 
-            return april.newReference()
+            return april.newNull()
         end
     })
 end

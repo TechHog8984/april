@@ -222,13 +222,15 @@ function april.newStub(value: JavaLong | JavaDouble): JavaStub
         category1 = false
     }
 end
--- TODO: april.newNull = () -> april.newReference().... call april.newNull instead and our code will be more readable
 function april.newReference(value: any): JavaReference
     return {
         tag = "reference",
         value = value,
         category1 = true
     }
+end
+function april.newNull(): JavaReference
+    return april.newReference()
 end
 function april.newReturnAddress(value: number): JavaReturnAddress
     return {
@@ -526,7 +528,7 @@ function april.getDefault(descriptor: descriptor_parser.FieldDescriptor)
             value = april.newBoolean(false)
         end
     elseif descriptor.value.tag == "Class" or descriptor.value.tag == "Array" then
-        value = april.newReference()
+        value = april.newNull()
     end
 
     return assert(value)

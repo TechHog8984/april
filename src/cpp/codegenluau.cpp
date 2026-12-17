@@ -1216,7 +1216,7 @@ int generateLuau(Class& _class, std::string& output, std::optional<std::string_v
                         case uint8_t(-1): { break;
                         OPCONDITIONAL(0x1, aconst_null)
                             indent(output);
-                            output.append("store(stack, april.newReference())\n");
+                            output.append("store(stack, april.newNull())\n");
 
                             SETPC
                         OPCONDITIONAL(0x2, iconst_m1)
