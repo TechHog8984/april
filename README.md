@@ -39,6 +39,28 @@ And finally run it with the runner:
 lute run entry_cli --class-path=./javaruntime,./out MyClass
 ```
 
+## BUNDLING
+The first step to bundling is to run the program with the cli entry while passing the --log-session flag. For example:
+```bash
+cd io
+lute run ../src/luau/run/entries/cli.luau --class-path=./out,./skep tech/hog/a --log-session
+```
+This will create the file loggedsession.luau which entries/cli.luau will use when bundling.
+The next step is to create and modify a copy of entries/cli.luau:
+```bash
+# in io
+cp ../src/luau/run/entries/cli.luau tempentry.luau
+# see the top of the copied file for more information
+```
+Then, run [darklua](https://darklua.com):
+```bash
+# in io
+# note that this can take a while
+darklua process -c darkluabundle.json tempentry.luau bundled.luau
+#                                                    ^^ output file path
+```
+If all went well, the resulting file should be able to be ran in any luau environment.
+
 ## RUNNING IN ROBLOX
 To run in Roblox, first setup a rojo project. Below are instructions for creating a new rojo project, but you can use an existing once as long as ReplicatedStorage.april contains the needed april sources, ReplicatedStorage.skep contains converted rt.jar and ReplicatedStorage.target contains converted target application (note that you can simply change the paths in entry_roblox.luau to suit your needs as well, but moving things from ReplicatedStorage.april would require manual modifications to either april's generation code or each converted file).
 ```bash
@@ -95,25 +117,3 @@ cd io
 java -jar proguard.jar @shrink.pro
 ```
 Note that now the jar contains both the runtime and your target application.
-
-## BUNDLING
-The first step to bundling is to run the program with the cli entry while passing the --log-session flag. For example:
-```bash
-cd io
-lute run ../src/luau/run/entries/cli.luau --class-path=./out,./skep tech/hog/a --log-session
-```
-This will create the file loggedsession.luau which entries/cli.luau will use when bundling.
-The next step is to create and modify a copy of entries/cli.luau:
-```bash
-# in io
-cp ../src/luau/run/entries/cli.luau tempentry.luau
-# see the top of the copied file for more information
-```
-Then, run [darklua](https://darklua.com):
-```bash
-# in io
-# note that this can take a while
-darklua process -c darkluabundle.json tempentry.luau bundled.luau
-#                                                    ^^ output file path
-```
-If all went well, the resulting file should be able to be ran in any luau environment.
