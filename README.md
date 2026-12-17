@@ -1,6 +1,6 @@
 # april
 
-april is a Java bytecode to Lua source code conversion tool.
+april is a VM in Luau plus a Java bytecode to Luau source code conversion tool.
 
 # NOTES
 1. april is WORK IN PROGRESS and UNSTABLE!
