@@ -1,14 +1,32 @@
 --!optimize 2
 
+-- CONFIG START
+
+local AM_I_BUNDLED = false
+local function loadSession()
+    error("clone this entry file to another location, set AM_I_BUNDLED above to true, verify/change the below path, and then remove this error line.")
+
+    local session
+
+    pcall(function()
+        session = require("./loggedsession")
+    end)
+
+    return session
+end
+
+-- CONFIG END
+
 local april = require("@april/april")
 local natives = require("@april/natives")
 local runner = require("@run/runner")
 local runtimelayer = require("@run/runtimelayer")
+runtimelayer.isbundled = AM_I_BUNDLED
 local argv = runtimelayer.getProcessArgs(...)
 
 local argc = #argv
 if argc < 2 then
-    runtimelayer.panic("Usage: " .. argv[1] .. " [options] MAINCLASS\n\noptions:\n  --class-path=COMMA_SEPARATED_DIRECTORY_LIST\n  --log-fetched  - log fetched classes to classfetchlog.txt\n  --wasm  - setup wasm\n")
+    runtimelayer.panic("Usage: " .. argv[1] .. " [options] MAINCLASS\n\noptions:\n  --class-path=COMMA_SEPARATED_DIRECTORY_LIST\n  --log-session  - log main class and fetched classes to loggedsession.luau\n  --wasm  - setup wasm\n  --bundled\n")
 end
 
 local main_class
@@ -19,6 +37,8 @@ local function fixForRequire(path)
     -- assert(result.ok, "pwd failed: " .. result.stderr or "")
 
     -- local wd = result.stdout:match("(.+)\n$")
+
+    path = path:gsub("%.lua[u?]$", "")
 
     -- result = runtimelayer.runProcess("realpath", { path })
     local result = runtimelayer.runProcess("realpath", { path })
@@ -35,8 +55,9 @@ local function fixForRequire(path)
 end
 
 local mainargs = {}
-local log_fetched = false
+local log_session = false
 local setup_wasm = false
+local is_bundled = false
 
 do
     local pass_args_i
@@ -55,8 +76,8 @@ do
         elseif arg == "--" then
             pass_args_i = i
             break
-        elseif arg == "--log-fetched" then
-            log_fetched = true
+        elseif arg == "--log-session" then
+            log_session = true
 
             i += 1
             continue
@@ -65,6 +86,10 @@ do
 
             i += 1
             continue
+        elseif arg == "--bundled" then
+            is_bundled = true
+            main_class_i = 0
+            break
         end
 
         if main_class_i then
@@ -99,7 +124,7 @@ natives.setJavaHome((assert(runtimelayer.env.JAVA_HOME, "no JAVA_HOME environmen
 natives.setJavaLibraryPath("/media/Documents/cpp/april/io")
 
 if setup_wasm then
-    natives.setupWasm(require("./aprilwasm"))
+    natives.setupWasm(require(fixForRequire("./aprilwasm")))
 end
 
 april.registerClassMap({})
@@ -108,31 +133,55 @@ local class_to_classpathitem_map = {}
 local fetch_log = {}
 local fetch_log_count = 1
 
-function april.fetchClass(classname)
-    if log_fetched then
-        fetch_log[classname] = true
-        fetch_log_count += 1
+local logged_session
+if is_bundled then
+    if log_session then
+        print("WARNING: --log-fetched does nothing when --bundled is passed")
     end
 
-    for _, dir in classpath_list do
-        local path = dir .. '/' .. classname
-        local success, result = pcall(require, path)
-        if success then
-            local class = result
-            class_to_classpathitem_map[class] = dir
+    logged_session = loadSession()
+end
+
+if logged_session then
+    main_class = logged_session.main
+    local classes = logged_session.classes
+
+    function april.fetchClass(classname)
+        local result = classes[classname]
+        if result then
+            local class = result.class
+            class_to_classpathitem_map[class] = result.item
             return class
         end
-    end
 
-    error("failed to find class from classpath: " .. classname)
+        error("failed to find class from classpath: " .. classname)
+    end
+else
+    function april.fetchClass(classname)
+        for _, dir in classpath_list do
+            local path = dir .. '/' .. classname
+            local success, result = pcall(require, path)
+            if success then
+                local class = result
+                class_to_classpathitem_map[class] = dir
+                if log_session then
+                    fetch_log[classname] = dir
+                    fetch_log_count += 1
+                end
+                return class
+            end
+        end
+
+        error("failed to find class from classpath: " .. classname)
+    end
 end
 
 runner.initialize(april, natives, runtimelayer, class_to_classpathitem_map)
 
-runner.runMain(main_class, mainargs, if log_fetched then function()
+runner.runMain(main_class, mainargs, if log_session then function()
     local t = table.create(fetch_log_count)
-    for name in fetch_log do
-        table.insert(t, name)
+    for name, dir in fetch_log do
+        table.insert(t, ("        [\"%s\"] = { class = require(\"%s/%s\"), item = \"%s\" },"):format(name, dir, name, (dir:gsub("[^/]+/(.+)", "%1"))))
     end
-    runtimelayer.writeFile("classfetchlog.txt", table.concat(t, '\n'))
+    runtimelayer.writeFile("loggedsession.luau", ("return {\n    main = \"%s\",\nclasses = {\n%s\n}\n}"):format(main_class, table.concat(t, '\n')))
 end else nil)

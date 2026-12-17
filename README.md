@@ -95,3 +95,25 @@ cd io
 java -jar proguard.jar @shrink.pro
 ```
 Note that now the jar contains both the runtime and your target application.
+
+## BUNDLING
+The first step to bundling is to run the program with the cli entry while passing the --log-session flag. For example:
+```bash
+cd io
+lute run ../src/luau/run/entries/cli.luau --class-path=./out,./skep tech/hog/a --log-session
+```
+This will create the file loggedsession.luau which entries/cli.luau will use when bundling.
+The next step is to create and modify a copy of entries/cli.luau:
+```bash
+# in io
+cp ../src/luau/run/entries/cli.luau tempentry.luau
+# see the top of the copied file for more information
+```
+Then, run [darklua](https://darklua.com):
+```bash
+# in io
+# note that this can take a while
+darklua process -c darkluabundle.json tempentry.luau bundled.luau
+#                                                    ^^ output file path
+```
+If all went well, the resulting file should be able to be ran in any luau environment.

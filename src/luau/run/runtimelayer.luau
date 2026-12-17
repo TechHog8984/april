@@ -28,6 +28,8 @@ pcall(function()
     is_lute = true
 end)
 
+local runtimelayer = {}
+
 if is_lune or is_lute then
     local getProcessArgs = if luneprocess then function()
         local realargs = luneprocess.args
@@ -83,8 +85,13 @@ if is_lune or is_lute then
         return luteprocess.run(realargs)
     end
 
-    return {
-        getProcessArgs = getProcessArgs,
+    runtimelayer = {
+        getProcessArgs = function(...)
+            if runtimelayer.isbundled then
+                return {"entry", "--bundled"}
+            end
+            return getProcessArgs(...)
+        end,
         listDir = listDir,
         isFile = isFile,
         isDir = isDir,
@@ -97,7 +104,17 @@ if is_lune or is_lute then
         runProcess = runProcess
     }
 else
-    return {
-        env = {}
+    runtimelayer = {
+        getProcessArgs = function()
+            if runtimelayer.isbundled then
+                return {"entry", "--bundled"}
+            end
+            error("your runtime is not supported for getProcessArgs")
+        end,
+        env = {
+            JAVA_HOME = "/javahome"
+        }
     }
 end
+
+return runtimelayer

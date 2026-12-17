@@ -2,6 +2,6 @@
     "aliases": {
         "root": ".",
         "april": "./src/luau/april",
-        "run": "./src/luau/run",
+        "run": "./src/luau/run"
     }
 }

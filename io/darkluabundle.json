@@ -1,0 +1,12 @@
+{
+  bundle: {
+    require_mode: "path",
+    excludes: [
+        "@lute/**",
+        "@std/**",
+        "@lune/**",
+      ]
+  },
+  generator: "dense",
+  rules: ["remove_types"]
+}
