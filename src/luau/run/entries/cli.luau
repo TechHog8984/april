@@ -22,15 +22,6 @@ local natives = require("@april/natives")
 local runner = require("@run/runner")
 local runtimelayer = require("@run/runtimelayer")
 runtimelayer.isbundled = AM_I_BUNDLED
-local argv = runtimelayer.getProcessArgs(...)
-
-local argc = #argv
-if argc < 2 then
-    runtimelayer.panic("Usage: " .. argv[1] .. " [options] MAINCLASS\n\noptions:\n  --class-path=COMMA_SEPARATED_DIRECTORY_LIST\n  --log-session  - log main class and fetched classes to loggedsession.luau\n  --wasm  - setup wasm\n  --bundled\n")
-end
-
-local main_class
-local classpath_list = { }
 
 local function fixForRequire(path)
     -- local result = runtimelayer.runProcess("pwd", {})
@@ -54,12 +45,21 @@ local function fixForRequire(path)
     return "@root/" .. relative
 end
 
+local main_class
+local classpath_list = { }
+
 local mainargs = {}
 local log_session = false
 local setup_wasm = false
-local is_bundled = false
 
-do
+if not AM_I_BUNDLED then
+    local argv = runtimelayer.getProcessArgs(...)
+
+    local argc = #argv
+    if argc < 2 then
+        runtimelayer.panic("Usage: " .. argv[1] .. " [options] MAINCLASS\n\noptions:\n  --class-path=COMMA_SEPARATED_DIRECTORY_LIST\n  --log-session  - log main class and fetched classes to loggedsession.luau\n  --wasm  - setup wasm\n")
+    end
+
     local pass_args_i
     local main_class_i
     local i = 2
@@ -86,10 +86,6 @@ do
 
             i += 1
             continue
-        elseif arg == "--bundled" then
-            is_bundled = true
-            main_class_i = 0
-            break
         end
 
         if main_class_i then
@@ -133,14 +129,7 @@ local class_to_classpathitem_map = {}
 local fetch_log = {}
 local fetch_log_count = 1
 
-local logged_session
-if is_bundled then
-    if log_session then
-        print("WARNING: --log-fetched does nothing when --bundled is passed")
-    end
-
-    logged_session = loadSession()
-end
+local logged_session = if AM_I_BUNDLED then loadSession() else nil
 
 if logged_session then
     main_class = logged_session.main

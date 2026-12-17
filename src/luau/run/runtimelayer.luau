@@ -86,12 +86,7 @@ if is_lune or is_lute then
     end
 
     runtimelayer = {
-        getProcessArgs = function(...)
-            if runtimelayer.isbundled then
-                return {"entry", "--bundled"}
-            end
-            return getProcessArgs(...)
-        end,
+        getProcessArgs = getProcessArgs,
         listDir = listDir,
         isFile = isFile,
         isDir = isDir,
@@ -105,12 +100,6 @@ if is_lune or is_lute then
     }
 else
     runtimelayer = {
-        getProcessArgs = function()
-            if runtimelayer.isbundled then
-                return {"entry", "--bundled"}
-            end
-            error("your runtime is not supported for getProcessArgs")
-        end,
         env = {
             JAVA_HOME = "/javahome"
         }
